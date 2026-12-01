@@ -1,18 +1,19 @@
 import { indexedDbStorage } from './attachmentStorage'
+import type { ThemeArtOverrides, ThemeId, ThemeMode } from '../data/themes'
 
 /**
- * Custom artwork uploads — INTERIM "local draft" implementation.
+ * Custom theme wallpaper uploads & settings sync.
  *
- * - Binaries go to IndexedDB through the existing `indexedDbStorage` adapter
- *   (never localStorage, never database rows).
- * - Only small metadata (id, theme, name, size) is kept in localStorage.
- * - Drafts exist in THIS browser only. They are not cross-device.
- *
- * Future secure path (NOT implemented — needs a signed-in Supabase user):
- *   upload to a private Storage bucket under `<auth.uid()>/artwork/<id>` via
- *   `remoteFileStorage`-style adapter, and store the path + role settings in
- *   an RLS-protected table keyed by `auth.uid()`. See getCloudSyncStatus().
+ * - When signed in and `supabase/setup_required.sql` has been applied:
+ *     * Image binaries upload to private Storage bucket `theme-artwork` at `<auth.uid()>/<id>`.
+ *     * File metadata syncs to `public.theme_artwork_files`.
+ *     * Theme/carousel overrides & settings sync to `public.theme_artwork_settings`.
+ * - Local IndexedDB (`student-os-files`) + localStorage act as an instant local
+ *   cache and offline/unauthenticated fallback. Image binaries are NEVER stored
+ *   in localStorage or Postgres rows.
  */
+
+export const THEME_BUCKET = 'theme-artwork'
 
 export const ACCEPTED_TYPES: Record<string, string> = {
   'image/png': 'PNG',
@@ -31,6 +32,27 @@ export interface CustomImageMeta {
   type: string
   size: number
   createdAt: number
+  remote?: boolean
+}
+
+interface ThemeArtworkFileRow {
+  id: string
+  user_id: string
+  theme_id: string
+  file_name: string
+  mime_type: string
+  file_size: number
+  bucket_id: string
+  storage_path: string
+  created_at: string
+}
+
+export interface RemoteThemeSettings {
+  activeMode: ThemeMode
+  lastThemes: Partial<Record<ThemeMode, ThemeId>>
+  randomOnStart: boolean
+  carouselInterval: number
+  overrides: Record<ThemeId, ThemeArtOverrides>
 }
 
 const META_KEY = 'sos-artwork-custom-v1'
@@ -107,7 +129,48 @@ export async function readAndValidate(file: File, onProgress: (pct: number) => v
 export async function saveDraftImage(themeId: string, v: ValidatedImage): Promise<CustomImageMeta> {
   const id = `custom-${crypto.randomUUID()}`
   await indexedDbStorage.save(blobKey(id), v.blob)
-  const meta: CustomImageMeta = { id, themeId, name: v.name, type: v.blob.type, size: v.blob.size, createdAt: Date.now() }
+  let remote = false
+
+  try {
+    const { supabase } = await import('./supabase')
+    const { data: authData } = await supabase.auth.getUser()
+    const userId = authData.user?.id
+    if (userId) {
+      const storagePath = `${userId}/${id}`
+      const { error: upErr } = await supabase.storage
+        .from(THEME_BUCKET)
+        .upload(storagePath, v.blob, { contentType: v.blob.type, upsert: false })
+      if (upErr) throw upErr
+
+      const { error: rowErr } = await supabase.from('theme_artwork_files').upsert({
+        id,
+        user_id: userId,
+        theme_id: themeId,
+        file_name: v.name,
+        mime_type: v.blob.type,
+        file_size: v.blob.size,
+        bucket_id: THEME_BUCKET,
+        storage_path: storagePath,
+      })
+      if (rowErr) {
+        await supabase.storage.from(THEME_BUCKET).remove([storagePath]).catch(() => undefined)
+        throw rowErr
+      }
+      remote = true
+    }
+  } catch (e) {
+    console.warn('[artwork] remote upload unavailable, kept as local draft', e)
+  }
+
+  const meta: CustomImageMeta = {
+    id,
+    themeId,
+    name: v.name,
+    type: v.blob.type,
+    size: v.blob.size,
+    createdAt: Date.now(),
+    remote,
+  }
   writeMeta([...readMeta(), meta])
   return meta
 }
@@ -115,34 +178,175 @@ export async function saveDraftImage(themeId: string, v: ValidatedImage): Promis
 export async function deleteDraftImage(id: string): Promise<void> {
   await indexedDbStorage.delete(blobKey(id))
   writeMeta(readMeta().filter((m) => m.id !== id))
+
+  try {
+    const { supabase } = await import('./supabase')
+    const { data: authData } = await supabase.auth.getUser()
+    const userId = authData.user?.id
+    if (userId) {
+      await supabase.storage.from(THEME_BUCKET).remove([`${userId}/${id}`])
+      await supabase.from('theme_artwork_files').delete().eq('id', id)
+    }
+  } catch (e) {
+    console.warn('[artwork] remote delete skipped', e)
+  }
 }
 
-/** Loads every saved draft; entries whose binary is missing are dropped from the metadata. */
+/** Loads local cached wallpapers and merges/migrates remote wallpapers when signed in. */
 export async function loadDraftImages(): Promise<{ meta: CustomImageMeta; blob: Blob }[]> {
-  const metas = readMeta()
-  const out: { meta: CustomImageMeta; blob: Blob }[] = []
-  for (const meta of metas) {
+  const localMetas = readMeta()
+  const byId = new Map<string, { meta: CustomImageMeta; blob: Blob }>()
+
+  for (const meta of localMetas) {
     const blob = await indexedDbStorage.get(blobKey(meta.id))
-    if (blob) out.push({ meta, blob })
+    if (blob) byId.set(meta.id, { meta, blob })
   }
-  if (out.length !== metas.length) writeMeta(out.map((o) => o.meta))
+
+  try {
+    const { supabase } = await import('./supabase')
+    const { data: authData } = await supabase.auth.getUser()
+    const userId = authData.user?.id
+    if (userId) {
+      const { data: rows, error } = await supabase
+        .from('theme_artwork_files')
+        .select('*')
+        .order('created_at')
+      if (!error && rows) {
+        const remoteIds = new Set<string>()
+        for (const r of rows as ThemeArtworkFileRow[]) {
+          remoteIds.add(r.id)
+          let blob = byId.get(r.id)?.blob ?? (await indexedDbStorage.get(blobKey(r.id)))
+          if (!blob) {
+            const dl = await supabase.storage.from(r.bucket_id || THEME_BUCKET).download(r.storage_path)
+            if (!dl.error && dl.data) {
+              blob = dl.data
+              await indexedDbStorage.save(blobKey(r.id), blob).catch(() => undefined)
+            }
+          }
+          if (blob) {
+            byId.set(r.id, {
+              meta: {
+                id: r.id,
+                themeId: r.theme_id,
+                name: r.file_name,
+                type: r.mime_type,
+                size: Number(r.file_size),
+                createdAt: new Date(r.created_at).getTime() || Date.now(),
+                remote: true,
+              },
+              blob,
+            })
+          }
+        }
+
+        // Migrate any local-only drafts up to Supabase once signed in and table exists
+        for (const [id, entry] of byId.entries()) {
+          if (remoteIds.has(id)) continue
+          const storagePath = `${userId}/${id}`
+          const up = await supabase.storage
+            .from(THEME_BUCKET)
+            .upload(storagePath, entry.blob, { contentType: entry.meta.type, upsert: true })
+          if (!up.error) {
+            const ins = await supabase.from('theme_artwork_files').upsert({
+              id,
+              user_id: userId,
+              theme_id: entry.meta.themeId,
+              file_name: entry.meta.name,
+              mime_type: entry.meta.type,
+              file_size: entry.meta.size,
+              bucket_id: THEME_BUCKET,
+              storage_path: storagePath,
+            })
+            if (!ins.error) {
+              entry.meta = { ...entry.meta, remote: true }
+              byId.set(id, entry)
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[artwork] remote wallpaper sync unavailable, using local cache', e)
+  }
+
+  const out = [...byId.values()]
+  writeMeta(out.map((o) => o.meta))
   return out
+}
+
+export async function fetchRemoteThemeSettings(): Promise<RemoteThemeSettings | null> {
+  try {
+    const { supabase } = await import('./supabase')
+    const { data: authData } = await supabase.auth.getUser()
+    if (!authData.user) return null
+
+    const { data, error } = await supabase
+      .from('theme_artwork_settings')
+      .select('*')
+      .eq('user_id', authData.user.id)
+      .maybeSingle()
+    if (error || !data) return null
+
+    return {
+      activeMode: data.active_mode === 'dark' ? 'dark' : 'light',
+      lastThemes: (data.last_themes as Partial<Record<ThemeMode, ThemeId>>) ?? {},
+      randomOnStart: Boolean(data.random_on_start),
+      carouselInterval: Number(data.carousel_interval) || 5000,
+      overrides: (data.overrides as Record<ThemeId, ThemeArtOverrides>) ?? {},
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function saveRemoteThemeSettings(settings: RemoteThemeSettings): Promise<void> {
+  try {
+    const { supabase } = await import('./supabase')
+    const { data: authData } = await supabase.auth.getUser()
+    if (!authData.user) return
+
+    await supabase.from('theme_artwork_settings').upsert(
+      {
+        user_id: authData.user.id,
+        active_mode: settings.activeMode,
+        last_themes: settings.lastThemes,
+        random_on_start: settings.randomOnStart,
+        carousel_interval: settings.carouselInterval,
+        overrides: settings.overrides,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    )
+  } catch {
+    /* ignore if offline or table not created yet */
+  }
 }
 
 export interface CloudSyncStatus {
   signedIn: boolean
-  /** Always false in this build: no remote write path exists yet. */
-  cloudUploadEnabled: false
+  cloudUploadEnabled: boolean
   message: string
 }
 
-/** Read-only probe. Never uploads and never creates a session. */
+/** Read-only probe checking auth session and whether wallpaper tables exist. */
 export async function getCloudSyncStatus(): Promise<CloudSyncStatus> {
   try {
     const { supabase } = await import('./supabase')
     const { data } = await supabase.auth.getSession()
     if (data.session) {
-      return { signedIn: true, cloudUploadEnabled: false, message: 'A Supabase session exists, but secure cloud upload is not enabled in this build yet.' }
+      const probe = await supabase.from('theme_artwork_files').select('id').limit(1)
+      if (!probe.error) {
+        return {
+          signedIn: true,
+          cloudUploadEnabled: true,
+          message: 'Synced with Supabase Storage (`theme-artwork`) across your signed-in devices.',
+        }
+      }
+      return {
+        signedIn: true,
+        cloudUploadEnabled: false,
+        message: 'Signed in — run `supabase/setup_required.sql` in Supabase SQL Editor to enable cloud wallpaper sync (using local cache until then).',
+      }
     }
   } catch {
     /* fall through to the signed-out message */
@@ -150,6 +354,6 @@ export async function getCloudSyncStatus(): Promise<CloudSyncStatus> {
   return {
     signedIn: false,
     cloudUploadEnabled: false,
-    message: 'Cloud sync unavailable: there is no signed-in Supabase session, so Storage writes would be rejected.',
+    message: 'Not signed in — saving locally in this browser until you sign in.',
   }
 }

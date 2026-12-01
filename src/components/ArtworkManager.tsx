@@ -236,9 +236,13 @@ export function ArtworkManager({ open, onClose }: { open: boolean; onClose: () =
         if (appended[0]) setSelectedSlideId(appended[0].imageId)
         const n = appended.length
         discardPending()
+        const nextCloud = await getCloudSyncStatus()
+        setCloud(nextCloud)
         setStatus({
           stage: 'done',
-          msg: `Added ${n} ${n === 1 ? 'image' : 'images'} to ${def.name} carousel as local ${n === 1 ? 'draft' : 'drafts'} (this browser only).`,
+          msg: nextCloud.cloudUploadEnabled
+            ? `Added ${n} ${n === 1 ? 'image' : 'images'} to ${def.name} carousel and synced to Supabase.`
+            : `Added ${n} ${n === 1 ? 'image' : 'images'} to ${def.name} carousel as local ${n === 1 ? 'draft' : 'drafts'} (this browser only).`,
         })
         return
       }
@@ -250,7 +254,14 @@ export function ArtworkManager({ open, onClose }: { open: boolean; onClose: () =
         ...(role === 'hero' ? { overlay: item.overlay } : {}),
       })
       discardPending()
-      setStatus({ stage: 'done', msg: `${ROLE_LABEL[role]} image saved as a local draft (this browser only).` })
+      const nextCloud = await getCloudSyncStatus()
+      setCloud(nextCloud)
+      setStatus({
+        stage: 'done',
+        msg: nextCloud.cloudUploadEnabled
+          ? `${ROLE_LABEL[role]} image saved and synced to Supabase.`
+          : `${ROLE_LABEL[role]} image saved as a local draft (this browser only).`,
+      })
     } catch (e) {
       setStatus({ stage: 'error', msg: e instanceof Error ? `Could not save: ${e.message}` : 'Could not save the image locally.' })
     }
@@ -712,7 +723,9 @@ export function ArtworkManager({ open, onClose }: { open: boolean; onClose: () =
         <div className="rounded-md border border-border bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground flex gap-2">
           <Icon name="info" size={13} className="mt-px shrink-0" />
           <p>
-            <span className="font-medium text-foreground">Uploads are local drafts: this browser only, not synced across devices.</span>{' '}
+            <span className="font-medium text-foreground">
+              {cloud?.cloudUploadEnabled ? 'Cloud wallpaper sync active.' : 'Local cache mode.'}
+            </span>{' '}
             {cloud?.message}
           </p>
         </div>

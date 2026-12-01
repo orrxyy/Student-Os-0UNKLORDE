@@ -25,7 +25,13 @@ import type {
   ThemeMode,
 } from '../data/themes'
 import { useStore } from './store'
-import { deleteDraftImage, loadDraftImages, saveDraftImage } from './artworkUpload'
+import {
+  deleteDraftImage,
+  fetchRemoteThemeSettings,
+  loadDraftImages,
+  saveDraftImage,
+  saveRemoteThemeSettings,
+} from './artworkUpload'
 import type { ValidatedImage } from './artworkUpload'
 
 /** Light / dark mode. Kept as `Theme` so existing `theme === 'dark'` checks keep working. */
@@ -170,19 +176,61 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Load locally saved draft uploads (binaries live in IndexedDB, not localStorage).
   useEffect(() => {
     let alive = true
-    loadDraftImages()
-      .then((items) => {
+    let unsub: (() => void) | undefined
+
+    const hydrateArtAndSettings = async () => {
+      try {
+        const [items, remoteSettings] = await Promise.all([
+          loadDraftImages(),
+          fetchRemoteThemeSettings(),
+        ])
         if (!alive) return
+
         const byTheme = new Map<ThemeId, ArtImage[]>()
         for (const { meta, blob } of items) {
           const img: ArtImage = { id: meta.id, label: meta.name, src: URL.createObjectURL(blob), kind: 'custom' }
           byTheme.set(meta.themeId, [...(byTheme.get(meta.themeId) ?? []), img])
         }
         byTheme.forEach((imgs, id) => setCustomImages(id, imgs))
+
+        if (remoteSettings) {
+          if (Object.keys(remoteSettings.overrides).length > 0) {
+            setOverrides((prev) => {
+              const merged = { ...prev, ...remoteSettings.overrides }
+              writeJSON(localStorage, ART_KEY, merged)
+              return merged
+            })
+          }
+          if (CAROUSEL_INTERVALS.includes(remoteSettings.carouselInterval as (typeof CAROUSEL_INTERVALS)[number])) {
+            setCarouselIntervalState(remoteSettings.carouselInterval)
+            localStorage.setItem(INTERVAL_KEY, String(remoteSettings.carouselInterval))
+          }
+          setRandomState(remoteSettings.randomOnStart)
+          localStorage.setItem(RANDOM_KEY, remoteSettings.randomOnStart ? 'on' : 'off')
+        }
+
         setCustomRev((r) => r + 1)
+      } catch (e) {
+        console.warn('[artwork] wallpaper hydration failed', e)
+      }
+    }
+
+    void hydrateArtAndSettings()
+
+    import('./supabase')
+      .then(({ supabase }) => {
+        if (!alive) return
+        const { data } = supabase.auth.onAuthStateChange((event) => {
+          if (event === 'SIGNED_IN') void hydrateArtAndSettings()
+        })
+        unsub = () => data.subscription.unsubscribe()
       })
-      .catch((e) => console.warn('[artwork] local drafts unavailable', e))
-    return () => { alive = false }
+      .catch(() => undefined)
+
+    return () => {
+      alive = false
+      unsub?.()
+    }
   }, [])
 
   const resolveThemeRole = useCallback(
@@ -239,7 +287,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage unavailable */
     }
-  }, [])
+    void saveRemoteThemeSettings({
+      activeMode: mode,
+      lastThemes: themeIds,
+      randomOnStart,
+      carouselInterval: ms,
+      overrides,
+    })
+  }, [mode, overrides, randomOnStart, themeIds])
 
   useEffect(() => {
     if (!autoCarousel || paused || count < 2) return
@@ -255,6 +310,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   function setTheme(next: Theme) {
     animateSwitch()
     setMode(next)
+    void saveRemoteThemeSettings({
+      activeMode: next,
+      lastThemes: themeIds,
+      randomOnStart,
+      carouselInterval,
+      overrides,
+    })
   }
 
   function setThemeId(id: ThemeId) {
@@ -266,17 +328,38 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setMode(def.mode)
     writeJSON(sessionStorage, SESSION_KEY, next) // manual choice holds for this session
     writeJSON(localStorage, LAST_KEY, next) // remembered if random-on-start is turned off
+    void saveRemoteThemeSettings({
+      activeMode: def.mode,
+      lastThemes: next,
+      randomOnStart,
+      carouselInterval,
+      overrides,
+    })
   }
 
   function setRandomOnStart(v: boolean) {
     setRandomState(v)
     localStorage.setItem(RANDOM_KEY, v ? 'on' : 'off')
     if (!v) writeJSON(localStorage, LAST_KEY, themeIds) // keep the current themes as the fixed choice
+    void saveRemoteThemeSettings({
+      activeMode: mode,
+      lastThemes: themeIds,
+      randomOnStart: v,
+      carouselInterval,
+      overrides,
+    })
   }
 
   const persistOverrides = (next: Record<ThemeId, ThemeArtOverrides>) => {
     setOverrides(next)
     writeJSON(localStorage, ART_KEY, next)
+    void saveRemoteThemeSettings({
+      activeMode: mode,
+      lastThemes: themeIds,
+      randomOnStart,
+      carouselInterval,
+      overrides: next,
+    })
   }
 
   const setRoleOverride = useCallback(
