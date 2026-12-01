@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { Icon } from '../ui'
-import { useTheme } from '../../lib/theme'
+import { CAROUSEL_INTERVALS, useTheme } from '../../lib/theme'
 import { useStore } from '../../lib/store'
 import { getActiveCredits, getSemesterLabel } from '../../lib/selectors'
 import { ArtworkImage } from '../ArtworkImage'
 import type { Theme } from '../../lib/theme'
+import { artStyle } from '../../data/themes'
+import type { ArtFit } from '../../data/themes'
 
 interface NavItem {
   to: string
@@ -28,6 +30,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/academics', label: 'Academics', icon: 'book-open' },
       { to: '/materials', label: 'Materials', icon: 'folder' },
+      { to: '/goal-simulator', label: 'Grading Simulator', icon: 'calculator' },
     ],
   },
   {
@@ -41,7 +44,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Personal',
     items: [
-      { to: '/personal', label: 'Personal Life', icon: 'star' },
       { to: '/finance', label: 'Finance', icon: 'wallet' },
     ],
   },
@@ -76,28 +78,45 @@ export function Sidebar({ className = '', onClose }: { className?: string; onClo
   const identity = `${getSemesterLabel(state, state.activeSemesterId).replace('Year ', 'Y').replace(' · Semester ', ' · S')} · ${getActiveCredits(state)} SKS`
   const {
     theme, setTheme,
-    artworks, artworkIndex, currentArtwork,
+    carouselSlides, currentSlide, artworkIndex, setArtworkIndex, themeId,
     nextArtwork, prevArtwork,
     autoCarousel, setAutoCarousel,
+    carouselInterval, setCarouselInterval,
     pauseCarousel, resumeCarousel,
     motionEnabled, setMotionEnabled,
   } = useTheme()
 
   const [ccOpen, setCcOpen] = useState(false)
-  const [displayedArtwork, setDisplayedArtwork] = useState(currentArtwork)
+  const [displayed, setDisplayed] = useState<{ src: string; fallbackSrc: string; fit: ArtFit; themeId: string }>(() => ({
+    src: currentSlide.src,
+    fallbackSrc: currentSlide.fallbackSrc,
+    fit: { x: currentSlide.x, y: currentSlide.y, zoom: currentSlide.zoom },
+    themeId,
+  }))
   const [fading, setFading] = useState(false)
   const ccRef = useRef<HTMLDivElement>(null)
 
-  // Crossfade when artwork changes
+  // Immediate update on theme switch or live crop adjustment; smooth crossfade between slides
   useEffect(() => {
-    if (currentArtwork === displayedArtwork) return
+    const next = {
+      src: currentSlide.src,
+      fallbackSrc: currentSlide.fallbackSrc,
+      fit: { x: currentSlide.x, y: currentSlide.y, zoom: currentSlide.zoom },
+      themeId,
+    }
+    if (themeId !== displayed.themeId || !motionEnabled || currentSlide.src === displayed.src) {
+      setDisplayed(next)
+      setFading(false)
+      return
+    }
     setFading(true)
     const t = setTimeout(() => {
-      setDisplayedArtwork(currentArtwork)
+      setDisplayed(next)
       setFading(false)
     }, 220)
     return () => clearTimeout(t)
-  }, [currentArtwork])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSlide.src, currentSlide.fallbackSrc, currentSlide.x, currentSlide.y, currentSlide.zoom, themeId, motionEnabled])
 
   // Close control center on outside click
   useEffect(() => {
@@ -196,8 +215,8 @@ export function Sidebar({ className = '', onClose }: { className?: string; onClo
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
-                      { val: 'light' as Theme, label: '☀ Shu' },
-                      { val: 'dark' as Theme, label: '🌙 S. Wolf' },
+                      { val: 'light' as Theme, label: '☀ Light' },
+                      { val: 'dark' as Theme, label: '🌙 Dark' },
                     ] as const
                   ).map(({ val, label }) => (
                     <button
@@ -227,23 +246,65 @@ export function Sidebar({ className = '', onClose }: { className?: string; onClo
                   <span className="text-[11px] text-secondary-foreground/60">Auto-carousel</span>
                   <Toggle on={autoCarousel} onToggle={() => setAutoCarousel(!autoCarousel)} />
                 </div>
+                {autoCarousel && (
+                  <div className="grid grid-cols-3 gap-1 mb-2.5">
+                    {CAROUSEL_INTERVALS.map((ms) => (
+                      <button
+                        key={ms}
+                        type="button"
+                        onClick={() => setCarouselInterval(ms)}
+                        className={`px-2 py-1 rounded text-[10px] font-mono transition-all border ${
+                          carouselInterval === ms
+                            ? 'bg-accent/20 text-accent border-accent/35'
+                            : 'text-secondary-foreground/50 hover:bg-white/5 border-white/10'
+                        }`}
+                      >
+                        {ms / 1000}s
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <button
+                    type="button"
                     onClick={prevArtwork}
-                    className="w-7 h-7 flex items-center justify-center rounded text-secondary-foreground/50 hover:text-secondary-foreground hover:bg-white/8 transition-all"
+                    disabled={carouselSlides.length < 2}
+                    aria-label="Previous slide"
+                    className="w-7 h-7 flex items-center justify-center rounded text-secondary-foreground/50 hover:text-secondary-foreground hover:bg-white/8 disabled:opacity-30 disabled:pointer-events-none transition-all"
                   >
                     <Icon name="chevron-left" size={14} />
                   </button>
                   <span className="text-[10px] font-mono text-secondary-foreground/40">
-                    {artworkIndex + 1} / {artworks.length}
+                    {artworkIndex + 1} / {carouselSlides.length}
                   </span>
                   <button
+                    type="button"
                     onClick={nextArtwork}
-                    className="w-7 h-7 flex items-center justify-center rounded text-secondary-foreground/50 hover:text-secondary-foreground hover:bg-white/8 transition-all"
+                    disabled={carouselSlides.length < 2}
+                    aria-label="Next slide"
+                    className="w-7 h-7 flex items-center justify-center rounded text-secondary-foreground/50 hover:text-secondary-foreground hover:bg-white/8 disabled:opacity-30 disabled:pointer-events-none transition-all"
                   >
                     <Icon name="chevron-right" size={14} />
                   </button>
                 </div>
+                {carouselSlides.length > 1 && (
+                  <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
+                    {carouselSlides.map((slide, idx) => (
+                      <button
+                        key={slide.imageId}
+                        type="button"
+                        onClick={() => setArtworkIndex(idx)}
+                        aria-label={`Slide ${idx + 1} of ${carouselSlides.length}`}
+                        aria-current={idx === artworkIndex ? 'true' : undefined}
+                        className={`h-1.5 rounded-full transition-all ${
+                          idx === artworkIndex
+                            ? 'w-3.5 bg-accent'
+                            : 'w-1.5 bg-white/25 hover:bg-white/55'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Divider */}
@@ -268,13 +329,56 @@ export function Sidebar({ className = '', onClose }: { className?: string; onClo
             onMouseLeave={resumeCarousel}
           >
             <ArtworkImage
-              src={displayedArtwork}
+              src={displayed.src}
+              fallbackSrc={displayed.fallbackSrc}
+              label={`${themeId} carousel`}
               alt="Character artwork"
-              className={`w-full h-full object-cover object-[center_20%] scale-110 transition-opacity duration-[220ms] ${fading ? 'opacity-0' : 'opacity-100'}`}
+              className={`w-full h-full object-cover transition-opacity duration-[220ms] ${fading ? 'opacity-0' : 'opacity-100'}`}
+              style={artStyle(displayed.fit)}
             />
             {/* Gradient overlays */}
             <div className="absolute inset-0 bg-gradient-to-t from-secondary/95 via-secondary/30 to-transparent pointer-events-none" />
             <div className="absolute inset-0 bg-gradient-to-r from-secondary/40 to-transparent pointer-events-none" />
+            {/* Manual prev / next & pagination dots when multiple slides exist */}
+            {carouselSlides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); prevArtwork() }}
+                  aria-label="Previous carousel image"
+                  className="absolute left-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white/85 flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10"
+                >
+                  <Icon name="chevron-left" size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); nextArtwork() }}
+                  aria-label="Next carousel image"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white/85 flex items-center justify-center md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10"
+                >
+                  <Icon name="chevron-right" size={12} />
+                </button>
+                <div
+                  className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1 z-10 max-w-[85%] overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {carouselSlides.map((slide, idx) => (
+                    <button
+                      key={slide.imageId}
+                      type="button"
+                      onClick={() => setArtworkIndex(idx)}
+                      aria-label={`Carousel slide ${idx + 1} of ${carouselSlides.length}`}
+                      aria-current={idx === artworkIndex ? 'true' : undefined}
+                      className={`h-1.5 rounded-full transition-all shrink-0 ${
+                        idx === artworkIndex
+                          ? 'w-3.5 bg-accent'
+                          : 'w-1.5 bg-white/45 hover:bg-white/80'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
             {/* Click hint */}
             <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
               <span className="bg-black/50 text-white/70 text-[8px] font-mono rounded px-1.5 py-0.5 tracking-wide">

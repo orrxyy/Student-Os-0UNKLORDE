@@ -60,17 +60,18 @@ export const SEMESTER_ARTWORK: SemesterArtworkConfig[] = [
   },
 ]
 
-const HERO_FOCUS = new Map<string, string>([
-  [shuField, 'object-[center_35%]'],
-  [swGaming, 'object-[center_30%]'],
-  [shuMagic, 'object-[center_30%]'],
-  [shuGlasses, 'object-[center_30%]'],
-  [swElegant, 'object-[center_25%]'],
-  [swCyber, 'object-[center_50%]'],
+/** Default vertical focal point (%) for the original Shu / Silver Wolf hero images. */
+const HERO_FOCUS_Y = new Map<string, number>([
+  [shuField, 35],
+  [swGaming, 30],
+  [shuMagic, 30],
+  [shuGlasses, 30],
+  [swElegant, 25],
+  [swCyber, 50],
 ])
 
-export function heroFocusClass(src: string): string {
-  return HERO_FOCUS.get(src) ?? 'object-center'
+export function heroFocusY(src: string): number {
+  return HERO_FOCUS_Y.get(src) ?? 50
 }
 
 export function resolveSemesterArtwork(

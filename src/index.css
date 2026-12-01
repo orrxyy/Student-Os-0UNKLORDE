@@ -66,6 +66,165 @@
   --color-success-foreground: #FDFAF5;
 }
 
+/* ── Additional theme palettes ──────────────────────────────────────────
+   Selected via <html data-palette="<theme id>"> (set by ThemeProvider).
+   Shu and Silver Wolf use the base / [data-theme="dark"] tokens above.
+   Registry: src/data/themes.ts. Spec colours are used directly where
+   readable; --color-secondary (sidebar / hero scrim) and muted text are
+   deepened/lightened variants so labels keep sufficient contrast. */
+
+/* BMW iX — light */
+html[data-palette="bmw-ix"] {
+  --color-background: #F1F3F3;
+  --color-foreground: #343F49;
+  --color-card: #FAFBFB;
+  --color-card-foreground: #343F49;
+  --color-primary: #397FAD;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #3C505E;
+  --color-secondary-foreground: #EAF0F3;
+  --color-accent: #397FAD;
+  --color-accent-foreground: #FFFFFF;
+  --color-muted: #D5DADD;
+  --color-muted-foreground: #5A6B78;
+  --color-border: #C4CCD1;
+  --color-ring: #7C929F;
+  --color-sage-light: #E3EBF0;
+  --color-gold-light: #E9EEF1;
+  --color-indigo-light: #DDE6EC;
+  --color-silver-wolf: #7C929F;
+}
+
+/* Lexus IS 350 — dark */
+html[data-palette="lexus-is-350"] {
+  --chip-fg: #101317;
+  --color-background: #101317;
+  --color-foreground: #D1D9DF;
+  --color-card: #252B32;
+  --color-card-foreground: #D1D9DF;
+  --color-primary: #80AFC5;
+  --color-primary-foreground: #101317;
+  --color-secondary: #181C21;
+  --color-secondary-foreground: #D1D9DF;
+  --color-accent: #80AFC5;
+  --color-accent-foreground: #101317;
+  --color-muted: #2E353D;
+  --color-muted-foreground: #8C99A4;
+  --color-border: #3A434C;
+  --color-ring: #80AFC5;
+  --color-sage-light: #252B32;
+  --color-gold-light: #272D34;
+  --color-indigo-light: #232A31;
+  --color-silver-wolf: #9DB7C6;
+}
+
+/* Sakura Miku — light (Aishiteru Game version) */
+html[data-palette="sakura-miku"] {
+  --color-background: #FFF5F8;
+  --color-foreground: #493342;
+  --color-card: #FFFAFC;
+  --color-card-foreground: #493342;
+  --color-primary: #D85B91;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #5C3C50;
+  --color-secondary-foreground: #FFF1F6;
+  --color-accent: #C4437D;
+  --color-accent-foreground: #FFFFFF;
+  --color-muted: #F8E4ED;
+  --color-muted-foreground: #7D6676;
+  --color-border: #EBCFDD;
+  --color-ring: #75BFB2;
+  --color-sage-light: #FBE9F0;
+  --color-gold-light: #FDEFF3;
+  --color-indigo-light: #F6E6F0;
+  --color-silver-wolf: #3E9487;
+}
+
+/* Sajuna Inui — light */
+html[data-palette="sajuna-inui"] {
+  --chip-fg: #2F2138;
+  --color-background: #F5F0F6;
+  --color-foreground: #65506F;
+  --color-card: #FBF8FC;
+  --color-card-foreground: #65506F;
+  --color-primary: #A78AC0;
+  --color-primary-foreground: #2F2138;
+  --color-secondary: #4E3B5A;
+  --color-secondary-foreground: #F5EEF8;
+  --color-accent: #8D6BAA;
+  --color-accent-foreground: #FFFFFF;
+  --color-muted: #E7D9ED;
+  --color-muted-foreground: #76627F;
+  --color-border: #D9C8E0;
+  --color-ring: #A78AC0;
+  --color-sage-light: #EFE6F3;
+  --color-gold-light: #F2E8F0;
+  --color-indigo-light: #ECE4F5;
+  --color-silver-wolf: #A8688F;
+}
+
+/* Skadi the Corrupting Heart — dark
+   Teal carries the atmosphere (surfaces, sidebar, borders, charts);
+   crimson is the secondary identity: buttons (primary), active/selected
+   states and indicators (accent), focus rings, and a few decorative details. */
+html[data-palette="skadi-corrupting-heart"] {
+  --chip-fg: #08151D;
+  --color-background: #08151D;
+  --color-foreground: #B9D3D2;
+  --color-card: #102B35;
+  --color-card-foreground: #B9D3D2;
+  --color-primary: #B94760;
+  --color-primary-foreground: #FFF1F4;
+  --color-secondary: #0B232C;
+  --color-secondary-foreground: #C9E0DF;
+  --color-accent: #D66A7D;
+  --color-accent-foreground: #08151D;
+  --color-muted: #173A46;
+  --color-muted-foreground: #7FA0A3;
+  --color-border: #1F4A57;
+  --color-ring: #D66A7D;
+  --color-sage-light: #102B35;
+  --color-gold-light: #14303A;
+  --color-indigo-light: #0F2832;
+  --color-silver-wolf: #3A99A4;
+}
+html[data-palette="skadi-corrupting-heart"] header {
+  box-shadow: 0 1px 0 0 rgb(185 71 96 / 0.55);
+}
+html[data-palette="skadi-corrupting-heart"] ::selection {
+  background: rgb(185 71 96 / 0.55);
+  color: #FFF1F4;
+}
+html[data-palette="skadi-corrupting-heart"] ::-webkit-scrollbar-thumb {
+  background-color: #236C75;
+}
+html[data-palette="skadi-corrupting-heart"] ::-webkit-scrollbar-thumb:hover {
+  background-color: #B94760;
+}
+
+/* Amiya — Furnace's Finale — dark */
+html[data-palette="amiya-furnaces-finale"] {
+  --chip-fg: #0B0D14;
+  --color-background: #0B0D14;
+  --color-foreground: #E8E2D5;
+  --color-card: #1B202C;
+  --color-card-foreground: #E8E2D5;
+  --color-primary: #C5A66A;
+  --color-primary-foreground: #0B0D14;
+  --color-secondary: #12151F;
+  --color-secondary-foreground: #E8E2D5;
+  --color-accent: #C5A66A;
+  --color-accent-foreground: #0B0D14;
+  --color-muted: #252B3A;
+  --color-muted-foreground: #9A968F;
+  --color-border: #2B3243;
+  --color-ring: #C5A66A;
+  --color-sage-light: #1B202C;
+  --color-gold-light: #232029;
+  --color-indigo-light: #1A1D2B;
+  --color-silver-wolf: #A58AA3;
+}
+
 html {
   font-family: var(--font-sans);
 }

@@ -2,6 +2,7 @@ import { useNavigate, useLocation, Link } from 'react-router'
 import { Icon } from '../ui'
 import { useTheme } from '../../lib/theme'
 import { useShell } from './AppShell'
+import { ThemeSelector } from '../ThemeSelector'
 
 const ROUTE_LABELS: Record<string, string> = {
   '/': 'Dashboard',
@@ -14,7 +15,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/timeline': 'Timeline',
   '/tasks': 'Tasks',
   '/settings': 'Settings',
-  '/inbox': 'AI Inbox',
+  '/goal-simulator': 'Grading Simulator',
 }
 
 interface Crumb {
@@ -55,12 +56,12 @@ function ThemeToggle() {
   return (
     <button
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      title={isDark ? 'Switch to Shu / Light' : 'Switch to Silver Wolf / Dark'}
+      title={isDark ? 'Switch to Light mode' : 'Switch to Dark mode'}
       className="flex items-center gap-1.5 px-2.5 h-10 md:h-auto md:py-1.5 rounded-md text-xs font-mono font-medium border border-border bg-card hover:bg-muted transition-all shrink-0"
     >
       <span>{isDark ? '🌙' : '☀️'}</span>
       <span className="text-muted-foreground hidden sm:inline">
-        {isDark ? 'Silver Wolf' : 'Shu'}
+        {isDark ? 'Dark' : 'Light'}
       </span>
     </button>
   )
@@ -126,29 +127,9 @@ export function TopBar() {
         <span className="hidden sm:inline">Add</span>
       </button>
 
-      {/* Theme toggle */}
+      {/* Light / dark mode + theme picker */}
       <ThemeToggle />
-
-      {/* Search */}
-      <button
-        className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-md text-sm text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-all min-w-[160px] group hidden lg:flex"
-        aria-label="Search"
-      >
-        <Icon name="search" size={13} className="shrink-0" />
-        <span className="text-xs flex-1 text-left">Search…</span>
-        <span className="text-[10px] font-mono bg-card border border-border rounded px-1 py-0.5 text-muted-foreground">
-          ⌘K
-        </span>
-      </button>
-
-      {/* AI Inbox */}
-      <Link
-        to="/inbox"
-        className="w-10 h-10 md:w-8 md:h-8 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-all relative shrink-0"
-        aria-label="AI Inbox"
-      >
-        <Icon name="inbox" size={16} />
-      </Link>
+      <ThemeSelector />
     </header>
   )
 }
