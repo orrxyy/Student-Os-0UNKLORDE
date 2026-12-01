@@ -102,7 +102,7 @@ export function scoreToGradePoint(score: number, scale: GradingScale): number {
 /** Resolves a course GPA point from its final score, entered letter grade,
  * or current score when some grade components are still incomplete.
  */
-function courseGradePoint(c: Course, scale: GradingScale): number | null {
+export function courseGradePoint(c: Course, scale: GradingScale): number | null {
   const final = finalScore(c)
   if (final !== null) return scoreToGradePoint(final, scale)
 

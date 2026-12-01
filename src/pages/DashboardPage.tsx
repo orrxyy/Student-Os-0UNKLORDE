@@ -28,7 +28,8 @@ import { STATUS_LABEL, STATUS_BADGE, isOverdue, fmtDate } from '../components/As
 import { Card, StatTile, Badge, EmptyState, Icon, Progress, Modal, Button } from '../components/ui'
 import { DifficultyBadge } from '../components/TaskDifficulty'
 import { useTheme } from '../lib/theme'
-import { heroFocusClass } from '../data/artwork'
+import { artStyle, heroOverlayBackground } from '../data/themes'
+import type { ArtFit } from '../data/themes'
 import { ArtworkImage } from '../components/ArtworkImage'
 import { FinanceWidget } from '../components/FinanceWidget'
 import { SemesterSwitcher } from '../components/SemesterSwitcher'
@@ -446,7 +447,7 @@ function CertificatesCard() {
 
 export function DashboardPage() {
   const { state } = useStore()
-  const { theme, heroArtwork } = useTheme()
+  const { themeDef, hero } = useTheme()
   const { openAddAnything } = useShell()
   const now = useWIBClock()
 
@@ -492,11 +493,12 @@ export function DashboardPage() {
     timeZone: 'Asia/Jakarta',
   })
 
-  type HeroImg = { src: string; pos: string; alt: string }
+  type HeroImg = { src: string; fit: ArtFit; alt: string; fallback: string }
   const targetHero: HeroImg = {
-    src: heroArtwork,
-    pos: heroFocusClass(heroArtwork),
-    alt: theme === 'dark' ? 'Silver Wolf artwork' : 'Shu artwork',
+    src: hero.src,
+    fit: { x: hero.x, y: hero.y, zoom: hero.zoom },
+    alt: `${themeDef.name} artwork`,
+    fallback: hero.fallbackSrc,
   }
 
   const [bottomHero, setBottomHero] = useState<HeroImg>(targetHero)
@@ -504,7 +506,12 @@ export function DashboardPage() {
   const [heroFading, setHeroFading] = useState(false)
 
   useEffect(() => {
-    if (targetHero.src === topHero.src) return
+    if (targetHero.src === topHero.src) {
+      // Same image: just apply new position / zoom live.
+      setTopHero(targetHero)
+      setBottomHero(targetHero)
+      return
+    }
     setBottomHero(targetHero)
     setHeroFading(true)
     const t = setTimeout(() => {
@@ -513,7 +520,7 @@ export function DashboardPage() {
     }, 480)
     return () => clearTimeout(t)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroArtwork])
+  }, [hero.src, hero.x, hero.y, hero.zoom, themeDef.name])
 
   return (
     <div className="flex flex-col min-h-full">
@@ -522,16 +529,22 @@ export function DashboardPage() {
         {/* Bottom layer: incoming image */}
         <ArtworkImage
           src={bottomHero.src}
+          fallbackSrc={bottomHero.fallback}
+          label={`${themeDef.id} hero`}
           alt={bottomHero.alt}
-          className={`absolute inset-0 w-full h-full object-cover ${bottomHero.pos} brightness-[0.88]`}
+          className="absolute inset-0 w-full h-full object-cover brightness-[0.88]"
+          style={artStyle(bottomHero.fit)}
         />
         {/* Top layer: outgoing image, crossfades to transparent */}
         <ArtworkImage
           src={topHero.src}
+          fallbackSrc={topHero.fallback}
+          label={`${themeDef.id} hero`}
           alt={topHero.alt}
-          className={`absolute inset-0 w-full h-full object-cover ${topHero.pos} brightness-[0.88] transition-opacity duration-[480ms] ease-in-out ${heroFading ? 'opacity-0' : 'opacity-100'}`}
+          className={`absolute inset-0 w-full h-full object-cover brightness-[0.88] transition-opacity duration-[480ms] ease-in-out ${heroFading ? 'opacity-0' : 'opacity-100'}`}
+          style={artStyle(topHero.fit)}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-secondary/80 via-secondary/45 to-transparent" />
+        <div className="absolute inset-0" style={{ background: heroOverlayBackground(hero.overlay) }} />
         <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-background/60 to-transparent" />
 
         <div className="absolute inset-0 flex items-end px-4 md:px-8 pb-4 md:pb-7">
@@ -552,7 +565,7 @@ export function DashboardPage() {
           <span className="max-sm:hidden px-2.5 py-1 bg-white/15 backdrop-blur-sm border border-white/25 text-white text-xs font-medium rounded shadow-sm">
             {semTag}
           </span>
-          <span className="px-2.5 py-1 bg-accent/90 text-white text-xs font-mono font-semibold rounded shadow-sm">
+          <span className="px-2.5 py-1 bg-accent/90 text-[var(--chip-fg,white)] text-xs font-mono font-semibold rounded shadow-sm">
             {totalSKS} SKS
           </span>
         </div>

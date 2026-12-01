@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { ScoreGoalSimulator } from '../components/ScoreGoalSimulator'
 import { useParams, Link, useSearchParams } from 'react-router'
 import { useStore } from '../lib/store'
 import { MATERIAL_TYPE_LABELS } from '../lib/materials'
@@ -604,124 +605,6 @@ function GradeSummary({ course, gradingScale }: { course: any; gradingScale: any
   )
 }
 
-// ─── Grade Simulator ──────────────────────────────────────────────────────────
-
-function GradeSimulator({ course, gradingScale }: { course: any; gradingScale: any }) {
-  const regular = course.gradeComponents.filter((c: GradeComponent) => !c.isBonus)
-  const [hypothetical, setHypothetical] = useState<Record<string, number>>(() => {
-    const defaults: Record<string, number> = {}
-    regular.forEach((c: GradeComponent) => {
-      const eff = effectiveScore(c)
-      defaults[c.id] = eff ?? 75
-    })
-    return defaults
-  })
-
-  const simCourse = {
-    ...course,
-    gradeComponents: course.gradeComponents.map((c: GradeComponent) =>
-      c.isBonus ? c : { ...c, scoringMode: 'single', score: hypothetical[c.id] ?? effectiveScore(c) ?? 75 },
-    ),
-  }
-
-  const simFinal = finalScore(simCourse)
-  const simLetter = simFinal !== null ? letterGrade(simFinal, gradingScale) : null
-
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Adjust hypothetical scores to project your final grade.
-      </p>
-
-      <div className="border border-border rounded-lg overflow-hidden">
-        <div className="overflow-x-auto -mx-1 px-1"><table className="w-full text-sm min-w-[460px]">
-          <thead>
-            <tr className="bg-muted/50 border-b border-border">
-              <th className="text-left px-4 py-2.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                Component
-              </th>
-              <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground uppercase tracking-wide w-20">
-                Weight%
-              </th>
-              <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground uppercase tracking-wide w-28">
-                Score (hyp.)
-              </th>
-              <th className="text-right px-3 py-2.5 text-xs font-medium text-muted-foreground uppercase tracking-wide w-24">
-                Contrib
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {regular.map((comp: GradeComponent) => {
-              const val = hypothetical[comp.id] ?? 75
-              const contrib = (val / comp.maxScore) * comp.weight
-              const actual = effectiveScore(comp)
-              return (
-                <tr key={comp.id} className="border-b border-border last:border-0">
-                  <td className="px-4 py-2 font-medium">
-                    {comp.name}
-                    {actual !== null && (
-                      <span className="ml-2 text-xs text-muted-foreground font-normal font-mono">
-                        (actual: {actual.toFixed(1)})
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                    {comp.weight}%
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2 justify-end">
-                      <input
-                        type="range"
-                        min={0}
-                        max={comp.maxScore}
-                        step={0.5}
-                        value={val}
-                        onChange={(e) =>
-                          setHypothetical((prev) => ({ ...prev, [comp.id]: Number(e.target.value) }))
-                        }
-                        className="w-24 accent-silver-wolf"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={comp.maxScore}
-                        value={val}
-                        onChange={(e) =>
-                          setHypothetical((prev) => ({ ...prev, [comp.id]: Number(e.target.value) }))
-                        }
-                        className="w-16 bg-card border border-border rounded px-2 py-0.5 text-xs font-mono text-right outline-none focus:border-ring"
-                      />
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono text-xs">{contrib.toFixed(2)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table></div>
-      </div>
-
-      <div className="flex items-center gap-6 px-5 py-4 bg-indigo-light/60 border border-secondary/20 rounded-lg">
-        <div>
-          <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Projected Final</p>
-          <p className="text-3xl font-display font-semibold text-secondary">
-            {simFinal?.toFixed(1) ?? '—'}
-          </p>
-        </div>
-        {simLetter && (
-          <div className="border-l border-secondary/20 pl-6">
-            <p className="text-xs text-muted-foreground uppercase tracking-widest mb-1">Grade</p>
-            <p className="text-3xl font-display font-bold text-secondary">{simLetter}</p>
-          </div>
-        )}
-        <p className="ml-auto text-xs text-muted-foreground max-w-xs">
-          Simulator uses hypothetical scores above. Actual recorded scores shown alongside.
-        </p>
-      </div>
-    </div>
-  )
-}
 
 // ─── Tasks tab ────────────────────────────────────────────────────────────────
 
@@ -1393,7 +1276,7 @@ export function CourseDetailPage() {
         )}
 
         {activeTab === 'simulator' && (
-          <GradeSimulator course={course} gradingScale={state.gradingScale} />
+          <ScoreGoalSimulator course={course} />
         )}
 
         {activeTab === 'assignments' && <AssignmentsTab courseId={course.id} />}
