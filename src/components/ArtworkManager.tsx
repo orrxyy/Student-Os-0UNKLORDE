@@ -313,7 +313,7 @@ export function ArtworkManager({ open, onClose }: { open: boolean; onClose: () =
   }
 
   const frame =
-    role === 'hero' ? 'h-28 w-full'
+    role === 'hero' ? 'h-36 w-full'
     : role === 'carousel' ? 'h-28 w-full max-w-[14rem]'
     : 'h-20 w-20'
 

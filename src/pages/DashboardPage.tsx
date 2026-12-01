@@ -525,7 +525,7 @@ export function DashboardPage() {
   return (
     <div className="flex flex-col min-h-full">
       {/* ── Hero Banner ───────────────────────────────────────────── */}
-      <div className="relative h-40 md:h-52 overflow-hidden shrink-0">
+      <div className="relative h-56 sm:h-64 md:h-80 lg:h-[336px] overflow-hidden shrink-0">
         {/* Bottom layer: incoming image */}
         <ArtworkImage
           src={bottomHero.src}
@@ -545,7 +545,7 @@ export function DashboardPage() {
           style={artStyle(topHero.fit)}
         />
         <div className="absolute inset-0" style={{ background: heroOverlayBackground(hero.overlay) }} />
-        <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-background/60 to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-background/60 to-transparent" />
 
         <div className="absolute inset-0 flex items-end px-4 md:px-8 pb-4 md:pb-7">
           <div className="min-w-0">
