@@ -614,10 +614,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 ...y,
                 semesters: y.semesters.map((sem) => ({
                   ...sem,
-                  courses: sem.courses.map((c) => {
-                    const r = byId.get(c.id)
-                    return r ? { ...c, ...r } : c
-                  }),
+courses: [
+  ...sem.courses.map((c) => {
+    const r = byId.get(c.id)
+    return r ? { ...c, ...r } : c
+  }),
+  ...remote
+    .filter((course) => course.semesterId === sem.id)
+    .filter((course) => !sem.courses.some((local) => local.id === course.id))
+    .map((course) => ({
+      ...course,
+      assignments: [],
+      materials: [],
+      tasks: [],
+      classSchedule: course.classSchedule ?? [],
+    })),
+],
                 })) as typeof y.semesters,
               })),
             }
