@@ -72,6 +72,7 @@ export function rowToComponent(r: Row): GradeComponent {
 export type RemoteCourse = Pick<
   Course,
   | 'id'
+  | 'semesterId'
   | 'code'
   | 'name'
   | 'sks'
@@ -106,6 +107,7 @@ export async function pullCourses(): Promise<RemoteCourse[]> {
 
   return (cs.data as Row[]).map((r) => ({
     id: r.id as string,
+    semesterId: r.semester_id as string,
     code: r.code as string,
     name: r.name as string,
     sks: Number(r.sks),
